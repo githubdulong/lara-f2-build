@@ -1,0 +1,49 @@
+name: release-fix
+
+on:
+  push:
+    branches:
+      - fix/release-ipa-1.0.40
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Build unsigned Release IPA (official 1.0.40 settings)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project lara.xcodeproj \
+            -scheme lara \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64e \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PRODUCT_BUNDLE_IDENTIFIER="com.example.calk1.lara" \
+            build
+          APP="build/dd/Build/Products/Release-iphoneos/lara.app"
+          test -d "$APP"
+          plutil -replace UIFileSharingEnabled -bool YES "$APP/Info.plist"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          test "$(plutil -extract CFBundleIdentifier raw build/Payload/lara.app/Info.plist)" = "com.example.calk1.lara"
+          (cd build && /usr/bin/zip -qry lara-release-fix.ipa Payload)
+          shasum -a 256 build/lara-release-fix.ipa
+          ls -lh build/lara-release-fix.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lara-release-fix-ipa
+          path: build/lara-release-fix.ipa
